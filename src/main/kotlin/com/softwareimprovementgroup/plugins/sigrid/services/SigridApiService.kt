@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import com.softwareimprovementgroup.plugins.sigrid.models.*
 import java.lang.reflect.Type
@@ -84,6 +85,7 @@ class SigridApiService {
 
     private fun checkStatusCode(response: HttpResponse<String>) {
         if (response.statusCode() !in 200..299) {
+            thisLogger().debug("HTTP ${response.statusCode()} from ${response.uri()} body=${response.body()?.take(2000)}")
             throw Exception("HTTP ${response.statusCode()} from ${response.uri()}")
         }
     }
@@ -203,14 +205,19 @@ class SigridApiService {
     fun getSystemMetadata(project: Project): SystemMetadataResponse =
         getJson(project, SystemMetadataResponse::class.java, "system-metadata")
 
-    /** Whether the token's user may edit findings; fails open (true) because the backend enforces it regardless. */
+    /** Whether the token's user may edit findings; fails open (true) on other errors because the backend enforces it regardless. */
     fun canEditFindings(project: Project): Boolean = try {
         val config = SigridProjectConfiguration.getInstance(project)
-        val url = joinUrl(config.effectiveSigridUrl, "rest", "auth", "user-capabilities", config.effectiveCustomer, config.system)
+        val url = joinUrl(config.effectiveSigridUrl, "rest", "auth", "api", "user-capabilities", config.effectiveCustomer, config.system)
         val response = httpClient.send(buildRequest(url, config).GET().build(), HttpResponse.BodyHandlers.ofString())
+        // The endpoint answers 403 when the caller has no role on the system, so they cannot edit either.
+        if (response.statusCode() == 403) return false
         checkStatusCode(response)
-        gson.fromJson(response.body(), UserCapabilitiesResponse::class.java)?.canEditFindings ?: true
-    } catch (_: Exception) {
+        val capabilities = gson.fromJson(response.body(), UserCapabilitiesResponse::class.java)
+        thisLogger().info("User capabilities from $url: $capabilities")
+        capabilities?.canEditFindings ?: true
+    } catch (e: Exception) {
+        thisLogger().warn("Could not determine the user role, leaving edit controls enabled", e)
         true
     }
 
@@ -222,7 +229,9 @@ class SigridApiService {
             .method("PATCH", HttpRequest.BodyPublishers.ofString(body))
             .header("Content-Type", "application/json")
             .build()
+        thisLogger().debug("PATCH $url body=$body")
         val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+        thisLogger().debug("PATCH $url -> HTTP ${response.statusCode()} body=${response.body()}")
         checkStatusCode(response)
     }
 

@@ -55,8 +55,13 @@ class EditFindingDialog(
         if (isMixedRemark) emptyText.text = SigridBundle["finding.edit.remark.mixed"]
     }
 
-    private val errorLabel = JBLabel("").apply {
+    // A read-only text area rather than a label so the user can select and copy the message.
+    private val errorLabel = JBTextArea().apply {
         foreground = JBColor.RED
+        isEditable = false
+        isOpaque = false
+        lineWrap = true
+        border = null
         isVisible = false
     }
 
