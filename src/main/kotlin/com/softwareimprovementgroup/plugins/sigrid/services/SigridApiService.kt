@@ -203,6 +203,17 @@ class SigridApiService {
     fun getSystemMetadata(project: Project): SystemMetadataResponse =
         getJson(project, SystemMetadataResponse::class.java, "system-metadata")
 
+    /** Whether the token's user may edit findings; fails open (true) because the backend enforces it regardless. */
+    fun canEditFindings(project: Project): Boolean = try {
+        val config = SigridProjectConfiguration.getInstance(project)
+        val url = joinUrl(config.effectiveSigridUrl, "rest", "auth", "user-capabilities", config.effectiveCustomer, config.system)
+        val response = httpClient.send(buildRequest(url, config).GET().build(), HttpResponse.BodyHandlers.ofString())
+        checkStatusCode(response)
+        gson.fromJson(response.body(), UserCapabilitiesResponse::class.java)?.canEditFindings ?: true
+    } catch (_: Exception) {
+        true
+    }
+
     fun editFinding(project: Project, findingId: String, findingRequest: FindingRequest) {
         val projectConfig = SigridProjectConfiguration.getInstance(project)
         val url = joinUrl(projectConfig.effectiveSigridApiBaseUrl, "findings", projectConfig.effectiveCustomer, projectConfig.system, findingId)
