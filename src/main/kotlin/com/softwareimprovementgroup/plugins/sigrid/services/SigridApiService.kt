@@ -210,15 +210,17 @@ class SigridApiService {
         val config = SigridProjectConfiguration.getInstance(project)
         val url = joinUrl(config.effectiveSigridUrl, "rest", "auth", "api", "user-capabilities", config.effectiveCustomer, config.system)
         val response = httpClient.send(buildRequest(url, config).GET().build(), HttpResponse.BodyHandlers.ofString())
-        // The endpoint answers 403 when the caller has no role on the system, so they cannot edit either.
-        if (response.statusCode() == 403) return false
-        checkStatusCode(response)
-        val capabilities = gson.fromJson(response.body(), UserCapabilitiesResponse::class.java)
-        thisLogger().info("User capabilities from $url: $capabilities")
-        capabilities?.canEditFindings ?: true
+        canEditFromResponse(response.statusCode(), response.body())
     } catch (e: Exception) {
         thisLogger().warn("Could not determine the user role, leaving edit controls enabled", e)
         true
+    }
+
+    /** 403 means the caller has no role on the system, so they cannot edit; other non-2xx statuses throw. */
+    internal fun canEditFromResponse(statusCode: Int, body: String?): Boolean {
+        if (statusCode == 403) return false
+        if (statusCode !in 200..299) throw Exception("HTTP $statusCode from user-capabilities")
+        return gson.fromJson(body, UserCapabilitiesResponse::class.java)?.canEditFindings ?: true
     }
 
     fun editFinding(project: Project, findingId: String, findingRequest: FindingRequest) {
