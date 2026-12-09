@@ -2,6 +2,7 @@ package com.softwareimprovementgroup.plugins.sigrid.services
 
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -129,4 +130,25 @@ class SigridApiServiceTest {
     @Test
     fun licensedCapabilities_null_isEmpty() =
         assertTrue(SigridApiService.licensedCapabilities(null).isEmpty())
+
+    @Test
+    fun canEditFromResponse_forbidden_cannotEdit() {
+        assertFalse(service.canEditFromResponse(403, ""))
+    }
+
+    @Test
+    fun canEditFromResponse_viewerRole_cannotEdit() {
+        assertFalse(service.canEditFromResponse(200, """{"role":"VIEWER"}"""))
+    }
+
+    @Test
+    fun canEditFromResponse_contributorAndAdmin_canEdit() {
+        assertTrue(service.canEditFromResponse(200, """{"role":"CONTRIBUTOR"}"""))
+        assertTrue(service.canEditFromResponse(200, """{"isAdmin":true}"""))
+    }
+
+    @Test
+    fun canEditFromResponse_serverError_throwsSoCallerFailsOpen() {
+        assertThrows(Exception::class.java) { service.canEditFromResponse(500, "") }
+    }
 }

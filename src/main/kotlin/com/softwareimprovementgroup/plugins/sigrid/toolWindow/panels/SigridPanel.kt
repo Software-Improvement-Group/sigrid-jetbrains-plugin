@@ -16,6 +16,7 @@ import com.softwareimprovementgroup.plugins.sigrid.services.toErrorMessage as ht
 import com.softwareimprovementgroup.plugins.sigrid.models.FileLocation
 import com.softwareimprovementgroup.plugins.sigrid.models.FixItContext
 import com.softwareimprovementgroup.plugins.sigrid.models.IssueFinding
+import com.softwareimprovementgroup.plugins.sigrid.services.SigridApiService
 import com.softwareimprovementgroup.plugins.sigrid.services.SigridProjectConfiguration
 import com.softwareimprovementgroup.plugins.sigrid.services.aiAgents.AiAgentAvailabilityListener
 import com.softwareimprovementgroup.plugins.sigrid.services.aiAgents.AiAgentAvailabilityTopic
@@ -91,6 +92,8 @@ abstract class SigridPanel<T>(
     // Overlapping loads (refresh, settings change, git becoming ready) must not let an older one overwrite a newer result.
     private val loadGeneration = AtomicInteger()
     private var groupByFile = false
+    // Viewers cannot edit findings; hidden rather than disabled. Updated on every load.
+    @Volatile private var canEdit = true
     private val disclosure = ProgressiveDisclosure(initialLimit)
 
     private val riskIconRenderer = RiskIconCellRenderer()
@@ -164,7 +167,7 @@ abstract class SigridPanel<T>(
         FindingContextMenuHandler(
             project = project,
             table = table,
-            isEditable = { it.isEditable() },
+            isEditable = { canEdit && it.isEditable() },
             getId = { it.getId() },
             getDisplayLocation = { it.getDisplayLocation() },
             getEditDescription = { it.getEditDescription() },
@@ -293,7 +296,7 @@ abstract class SigridPanel<T>(
         table.selectionModel.addListSelectionListener { e ->
             if (!e.valueIsAdjusting) {
                 val selected = table.selectedFindings()
-                editButton.isEnabled = selected.any { it.isEditable() }
+                editButton.isEnabled = canEdit && selected.any { it.isEditable() }
                 openInSigridButton.isEnabled = selected.any { it.getHref().orEmpty().isNotEmpty() }
                 updateFixWithAiButtonState()
                 createIssueButton.updateButtonState()
@@ -504,6 +507,7 @@ abstract class SigridPanel<T>(
             }
 
             setFilterControlsEnabled(true)
+            updateCanEdit()
 
             try {
                 val findings = fetch(projectConfig.subsystem)
@@ -524,6 +528,11 @@ abstract class SigridPanel<T>(
             thisLogger().warn("Could not display loaded findings", e)
             showError(toErrorMessage(e))
         }
+    }
+
+    private fun updateCanEdit() {
+        canEdit = SigridApiService.getInstance().canEditFindings(project)
+        ApplicationManager.getApplication().invokeLater { editButton.isVisible = canEdit }
     }
 
     private fun setFilterControlsEnabled(enabled: Boolean) {
