@@ -148,7 +148,12 @@ class SigridApiServiceTest {
     }
 
     @Test
-    fun canEditFromResponse_serverError_throwsSoCallerFailsOpen() {
+    fun canEditFromResponse_emptyBody_cannotEdit() {
+        assertFalse(service.canEditFromResponse(200, ""))
+    }
+
+    @Test
+    fun canEditFromResponse_serverError_throwsSoCallerFailsClosed() {
         assertThrows(Exception::class.java) { service.canEditFromResponse(500, "") }
     }
 }

@@ -205,22 +205,22 @@ class SigridApiService {
     fun getSystemMetadata(project: Project): SystemMetadataResponse =
         getJson(project, SystemMetadataResponse::class.java, "system-metadata")
 
-    /** Whether the token's user may edit findings; fails open (true) on other errors because the backend enforces it regardless. */
+    /** Whether the token's user may edit findings; fails closed (false) when the role cannot be determined; the backend enforces edits regardless. */
     fun canEditFindings(project: Project): Boolean = try {
         val config = SigridProjectConfiguration.getInstance(project)
         val url = joinUrl(config.effectiveSigridUrl, "rest", "auth", "api", "user-capabilities", config.effectiveCustomer, config.system)
         val response = httpClient.send(buildRequest(url, config).GET().build(), HttpResponse.BodyHandlers.ofString())
         canEditFromResponse(response.statusCode(), response.body())
     } catch (e: Exception) {
-        thisLogger().warn("Could not determine the user role, leaving edit controls enabled", e)
-        true
+        thisLogger().warn("Could not determine the user role, hiding edit controls", e)
+        false
     }
 
-    /** 403 means the caller has no role on the system, so they cannot edit; other non-2xx statuses throw. */
+    /** 403 means the caller has no role on the system, so they cannot edit; other non-2xx statuses throw (the caller treats that as no edit). */
     internal fun canEditFromResponse(statusCode: Int, body: String?): Boolean {
         if (statusCode == 403) return false
         if (statusCode !in 200..299) throw Exception("HTTP $statusCode from user-capabilities")
-        return gson.fromJson(body, UserCapabilitiesResponse::class.java)?.canEditFindings ?: true
+        return gson.fromJson(body, UserCapabilitiesResponse::class.java)?.canEditFindings ?: false
     }
 
     fun editFinding(project: Project, findingId: String, findingRequest: FindingRequest) {
